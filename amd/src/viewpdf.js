@@ -84,7 +84,7 @@ var controller = {
 };
 
 
-export const init = async (formwrapperid, pdfitemid, readonly) => {
+export const init = async (formwrapperid, pdfitemid) => {
     prefetchStrings('local_pdfjs', [
         'annotationssaved',
         'annotationscleared',
@@ -112,7 +112,7 @@ export const init = async (formwrapperid, pdfitemid, readonly) => {
         }
     };
 
-    if (!readonly && formwrapper) {
+    if (formwrapper) {
         formwrapper.addEventListener("submit", (event => {
             event.preventDefault();
 
