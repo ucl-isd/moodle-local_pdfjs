@@ -25,6 +25,9 @@ import {getString} from 'core/str';
 import {add as addToast} from 'core/toast';
 import Config from 'core/config';
 
+// Viewers whose annotations were replaced by loadannotations(), which pdf.js does not count as a change.
+const replacedviewers = new Set();
+
 var controller = {
     saveannotations: (pdfitemid, fileid) => {
         var pdfjsinstance = window.viewerLib[pdfitemid][fileid];
@@ -48,6 +51,7 @@ var controller = {
                     .then(parsedresponse => {
                         if (parsedresponse.fileid) {
                             pdfjsinstance.PDFViewerApplication.pdfDocument.annotationStorage.resetModified();
+                            replacedviewers.delete(pdfitemid + '_' + fileid);
                             return addToast(getString('annotationssaved', 'local_pdfjs'), {type: 'success'});
                         } else {
                             return addToast(getString('annotationssavefailed', 'local_pdfjs'), {type: 'error'});
@@ -87,6 +91,35 @@ var controller = {
 };
 
 
+/**
+ * Replace the annotations in a viewer with those in another copy of the file, to be saved with the form.
+ *
+ * @param {String} pdfitemid The viewers' key.
+ * @param {String} fileid The file shown in the viewer.
+ * @param {String} url URL of the annotated copy to load.
+ * @returns {Promise}
+ */
+export const loadannotations = (pdfitemid, fileid, url) => {
+    const iframe = document.getElementById("pdfjsiframe_" + pdfitemid + "_" + fileid);
+
+    // Viewers load lazily, so load this one now if it hasn't been opened yet.
+    const loaded = new Promise(resolve => {
+        if (window.viewerLib?.[pdfitemid]?.[fileid]) {
+            resolve();
+        } else {
+            iframe.addEventListener('load', resolve, {once: true});
+            iframe.loading = 'eager';
+        }
+    });
+
+    return loaded
+        .then(() => window.viewerLib[pdfitemid][fileid].PDFViewerApplication.initializedPromise)
+        .then(() => {
+            replacedviewers.add(pdfitemid + '_' + fileid);
+            return window.viewerLib[pdfitemid][fileid].PDFViewerApplication.open({url: url});
+        });
+};
+
 export const init = async (formwrapperid, pdfitemid) => {
     prefetchStrings('local_pdfjs', [
         'annotationssaved',
@@ -123,7 +156,10 @@ export const init = async (formwrapperid, pdfitemid) => {
 
             for (const fileid in window.viewerLib[pdfitemid]) {
                 // Exit if no annotations have been added/removed/modified.
-                if (window.viewerLib[pdfitemid][fileid].PDFViewerApplication._hasChanges()) {
+                if (
+                    window.viewerLib[pdfitemid][fileid].PDFViewerApplication._hasChanges()
+                    || replacedviewers.has(pdfitemid + '_' + fileid)
+                ) {
                     saveannotationspromises.push(controller.saveannotations(pdfitemid, fileid));
                 }
             }
