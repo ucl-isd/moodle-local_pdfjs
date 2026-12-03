@@ -26,6 +26,7 @@
 namespace local_pdfjs\privacy;
 
 use context;
+use local_pdfjs\local\lib;
 use core_privacy\local\metadata\collection;
 use core_privacy\local\request\writer;
 
@@ -67,7 +68,7 @@ class provider implements \core_privacy\local\request\subsystem\plugin_provider,
      * @param int $itemid The item the annotations belong to.
      */
     public static function delete_annotations(context $context, int $itemid): void {
-        get_file_storage()->delete_area_files($context->id, 'local_pdfjs', 'pdfannotations', $itemid);
+        lib::remove_annotations($context, $itemid);
     }
 
     /**

@@ -182,10 +182,7 @@ final class lib_test extends advanced_testcase {
     }
 
     private function fetch_annotation_files(int $pdfitemid): array {
-        return array_filter(
-            lib::fetch_annotations($this->context, $pdfitemid),
-            fn(stored_file $file) => !$file->is_directory()
-        );
+        return lib::fetch_annotations($this->context, $pdfitemid);
     }
 
     private function file_ids(array $files): array {

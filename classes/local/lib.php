@@ -86,17 +86,14 @@ class lib {
             && in_array($fileid, $SESSION->local_pdfjs_viewingfiles);
     }
 
+    /**
+     * Delete the annotations saved against an item.
+     *
+     * @param context $context The context the annotations are stored in.
+     * @param int $pdfitemid The item the annotations belong to.
+     */
     public static function remove_annotations(context $context, int $pdfitemid): void {
-        $files = get_file_storage()->get_area_files(
-            $context->id,
-            'local_pdfjs',
-            'pdfannotations',
-            $pdfitemid
-        );
-
-        foreach ($files as $file) {
-            $file->delete();
-        }
+        get_file_storage()->delete_area_files($context->id, 'local_pdfjs', 'pdfannotations', $pdfitemid);
     }
 
     /**
@@ -232,7 +229,9 @@ class lib {
             $context->id,
             'local_pdfjs',
             'pdfannotations',
-            $pdfitemid
+            $pdfitemid,
+            'id',
+            false
         );
     }
 
