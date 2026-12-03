@@ -73,7 +73,10 @@ var controller = {
                 fileid: fileid
             },
         }])[0]
-            .then(() => {
+            .then((result) => {
+                if (!result.success) {
+                    return addToast(result.message, {type: 'error'});
+                }
                 controller.loadpdf(pdfitemid, fileid, fileurl);
                 return addToast(getString('annotationscleared', 'local_pdfjs'), {type: 'success'});
             })
