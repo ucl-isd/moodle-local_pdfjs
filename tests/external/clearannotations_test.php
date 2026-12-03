@@ -51,45 +51,40 @@ final class clearannotations_test extends advanced_testcase {
         $this->teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
     }
 
-    public function test_clear_removes_markers_annotations(): void {
-        $submissionfile = $this->create_submission_file('submission.pdf');
-        $this->setUser($this->teacher);
-        lib::register_file_for_annotating($submissionfile->get_id());
-        $annotationfile = $this->save_annotations($submissionfile, 10);
-
-        $result = $this->clear(10, $submissionfile->get_id());
-
-        $this->assertTrue($result['success']);
-        $this->assertFalse(get_file_storage()->get_file_by_id($annotationfile->get_id()));
-    }
-
-    public function test_clear_removes_file_owners_annotations(): void {
-        $submissionfile = $this->create_submission_file('submission.pdf');
-        $this->setUser($this->student);
-        lib::register_file_for_annotating($submissionfile->get_id());
-        $annotationfile = $this->save_annotations($submissionfile, 10);
-
-        $result = $this->clear(10, $submissionfile->get_id());
-
-        $this->assertTrue($result['success']);
-        $this->assertFalse(get_file_storage()->get_file_by_id($annotationfile->get_id()));
-    }
-
-    public function test_clear_keeps_annotations_for_other_files_and_items(): void {
+    public function test_clear_removes_own_draft_annotations(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $otherfile = $this->create_submission_file('other.pdf');
+        $this->setUser($this->teacher);
+        lib::register_file_for_annotating($submissionfile->get_id());
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
+        $otherannotation = $this->save_annotations($otherfile, $draftitemid);
+
+        $result = $this->clear($draftitemid, $submissionfile->get_id());
+
+        $this->assertTrue($result['success']);
+        $fs = get_file_storage();
+        $this->assertFalse($fs->get_file_by_id($annotationfile->get_id()));
+        $this->assertNotFalse($fs->get_file_by_id($otherannotation->get_id()));
+    }
+
+    public function test_clear_cannot_remove_other_users_drafts_or_saved_annotations(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftannotation = $this->save_annotations($submissionfile, $draftitemid);
+        lib::save_draft($draftitemid, $this->context, 10);
+        $savedannotations = $this->fetch_annotation_files(10);
+
         $this->setUser($this->student);
         lib::register_file_for_annotating($submissionfile->get_id());
-        $otherfileannotation = $this->save_annotations($otherfile, 10);
-        $otheritemannotation = $this->save_annotations($submissionfile, 11);
-        $this->save_annotations($submissionfile, 10);
-
+        $this->clear($draftitemid, $submissionfile->get_id());
         $this->clear(10, $submissionfile->get_id());
 
         $fs = get_file_storage();
-        $this->assertNotFalse($fs->get_file_by_id($otherfileannotation->get_id()));
-        $this->assertNotFalse($fs->get_file_by_id($otheritemannotation->get_id()));
-        $this->assertCount(1, $this->fetch_annotation_files(10));
+        $this->assertNotFalse($fs->get_file_by_id($draftannotation->get_id()));
+        $this->assertCount(1, $savedannotations);
+        $this->assertNotFalse($fs->get_file_by_id(reset($savedannotations)->get_id()));
     }
 
     public function test_clear_missing_file(): void {
@@ -104,14 +99,14 @@ final class clearannotations_test extends advanced_testcase {
 
     public function test_clear_requires_capability(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
-        $this->setUser($this->teacher);
-        $annotationfile = $this->save_annotations($submissionfile, 10);
-
-        $this->setUser($this->getDataGenerator()->create_user());
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
         lib::register_file_for_annotating($submissionfile->get_id());
 
         try {
-            $this->clear(10, $submissionfile->get_id());
+            $this->clear($draftitemid, $submissionfile->get_id());
             $this->fail('Expected a required_capability_exception');
         } catch (required_capability_exception $e) {
             $this->assertNotFalse(get_file_storage()->get_file_by_id($annotationfile->get_id()));
@@ -120,21 +115,22 @@ final class clearannotations_test extends advanced_testcase {
 
     public function test_clear_requires_file_registered_for_annotating(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
-        $this->setUser($this->student);
-        $annotationfile = $this->save_annotations($submissionfile, 10);
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
 
         try {
-            $this->clear(10, $submissionfile->get_id());
+            $this->clear($draftitemid, $submissionfile->get_id());
             $this->fail('Expected an exception for a file not registered for annotating');
         } catch (\moodle_exception $e) {
             $this->assertNotFalse(get_file_storage()->get_file_by_id($annotationfile->get_id()));
         }
     }
 
-    private function clear(int $pdfitemid, int $fileid): array {
+    private function clear(int $draftitemid, int $fileid): array {
         return external_api::clean_returnvalue(
             clearannotations::execute_returns(),
-            clearannotations::execute($pdfitemid, $fileid)
+            clearannotations::execute($draftitemid, $fileid)
         );
     }
 
@@ -150,11 +146,11 @@ final class clearannotations_test extends advanced_testcase {
         ], 'original');
     }
 
-    private function save_annotations(stored_file $file, int $pdfitemid): stored_file {
+    private function save_annotations(stored_file $file, int $draftitemid): stored_file {
         $pathname = make_request_directory() . '/annotated.pdf';
         file_put_contents($pathname, 'annotated');
 
-        return lib::save_annotations($file, $pdfitemid, $pathname, 9);
+        return lib::save_annotations($file, $draftitemid, $pathname, 9);
     }
 
     private function fetch_annotation_files(int $pdfitemid): array {

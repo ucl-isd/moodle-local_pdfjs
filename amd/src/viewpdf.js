@@ -36,7 +36,7 @@ var controller = {
                 const blob = new Blob([pdfdata], {type: "application/pdf"});
                 const data = new FormData();
                 data.append("annotations", blob, "annotated.pdf");
-                data.append('pdfitemid', pdfitemid);
+                data.append('draftitemid', pdfitemid);
                 data.append('annotatedfileid', fileid);
                 data.append('sesskey', Config.sesskey);
 
@@ -69,7 +69,7 @@ var controller = {
         return Ajax.call([{
             methodname: 'local_pdfjs_clearannotations',
             args: {
-                pdfitemid: pdfitemid,
+                draftitemid: pdfitemid,
                 fileid: fileid
             },
         }])[0]

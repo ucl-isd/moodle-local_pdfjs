@@ -29,7 +29,8 @@ define('AJAX_SCRIPT', true);
 require(__DIR__ . '/../../../config.php');
 
 // Authenticate the user.
-$pdfitemid = required_param('pdfitemid', PARAM_INT);
+// Annotations are only ever saved to the current user's own draft area.
+$draftitemid = required_param('draftitemid', PARAM_INT);
 $annotatedfileid = required_param('annotatedfileid', PARAM_INT);
 
 lib::require_file_registered_for_annotating($annotatedfileid);
@@ -63,7 +64,7 @@ if (($uploadedfile['size'] > get_max_upload_file_size($CFG->maxbytes))) {
 
 manager::scan_file($uploadedfile['tmp_name'], $uploadedfile['name'], true);
 
-$annotationfile = lib::save_annotations($annotatedfile, $pdfitemid, $uploadedfile['tmp_name'], $uploadedfile['size']);
+$annotationfile = lib::save_annotations($annotatedfile, $draftitemid, $uploadedfile['tmp_name'], $uploadedfile['size']);
 
 echo json_encode((object)[
     'fileid' => $annotationfile->get_id(),

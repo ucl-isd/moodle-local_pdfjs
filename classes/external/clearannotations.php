@@ -38,7 +38,7 @@ class clearannotations extends external_api {
      */
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
-            'pdfitemid' => new external_value(PARAM_INT, 'The pdf item ID', VALUE_REQUIRED),
+            'draftitemid' => new external_value(PARAM_INT, 'The current user\'s draft item ID', VALUE_REQUIRED),
             'fileid' => new external_value(PARAM_INT, 'The annotated file ID', VALUE_REQUIRED),
         ]);
     }
@@ -46,17 +46,16 @@ class clearannotations extends external_api {
     /**
      * Execute the function.
      *
-     * @param int $pdfitemid
+     * @param int $draftitemid
      * @param int $fileid
      * @return array
      */
-    public static function execute(int $pdfitemid, int $fileid): array {
-        global $USER;
+    public static function execute(int $draftitemid, int $fileid): array {
 
         self::validate_parameters(
             self::execute_parameters(),
             [
-                'pdfitemid' => $pdfitemid,
+                'draftitemid' => $draftitemid,
                 'fileid' => $fileid,
             ]
         );
@@ -74,19 +73,7 @@ class clearannotations extends external_api {
         require_capability('local/pdfjs:annotatepdf', context::instance_by_id($file->get_contextid()));
         lib::require_file_registered_for_annotating($file->get_id());
 
-        $fs = get_file_storage();
-        $targetfiles = $fs->get_area_files(
-            $file->get_contextid(),
-            'local_pdfjs',
-            'pdfannotations',
-            $pdfitemid,
-        );
-
-        foreach ($targetfiles as $targetfile) {
-            if ($targetfile->get_source() == $file->get_id() && $targetfile->get_userid() == $USER->id) {
-                $targetfile->delete();
-            }
-        }
+        lib::clear_draft_annotations($draftitemid, $file->get_id());
 
         return [
             'success' => true,

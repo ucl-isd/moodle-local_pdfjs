@@ -25,16 +25,18 @@ namespace local_pdfjs\local;
 
 use advanced_testcase;
 use context_module;
+use context_user;
 use stored_file;
 
 /**
  * @group local_pdfjs
- * @covers \local_pdfjs\local\lib::save_annotations
+ * @covers \local_pdfjs\local\lib
  */
 final class lib_test extends advanced_testcase {
     private context_module $context;
     private \stdClass $student;
     private \stdClass $teacher;
+    private \stdClass $otherteacher;
 
     protected function setUp(): void {
         parent::setUp();
@@ -45,55 +47,119 @@ final class lib_test extends advanced_testcase {
         $this->context = context_module::instance($assign->cmid);
         $this->student = $this->getDataGenerator()->create_and_enrol($course, 'student');
         $this->teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $this->otherteacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
     }
 
-    public function test_save_annotations_creates_annotation_file(): void {
+    public function test_save_annotations_creates_draft_file(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
 
-        $annotationfile = lib::save_annotations($submissionfile, 10, $this->create_upload('annotated'), 9);
+        $annotationfile = lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('annotated'), 9);
 
-        $this->assertEquals($this->context->id, $annotationfile->get_contextid());
-        $this->assertEquals('local_pdfjs', $annotationfile->get_component());
-        $this->assertEquals('pdfannotations', $annotationfile->get_filearea());
-        $this->assertEquals(10, $annotationfile->get_itemid());
-        $this->assertEquals('/', $annotationfile->get_filepath());
+        $this->assertEquals(context_user::instance($this->teacher->id)->id, $annotationfile->get_contextid());
+        $this->assertEquals('user', $annotationfile->get_component());
+        $this->assertEquals('draft', $annotationfile->get_filearea());
+        $this->assertEquals($draftitemid, $annotationfile->get_itemid());
         $this->assertEquals('submission.pdf', $annotationfile->get_filename());
         $this->assertEquals($this->teacher->id, $annotationfile->get_userid());
-        $this->assertEquals(fullname($this->teacher), $annotationfile->get_author());
-        $this->assertEquals($submissionfile->get_id(), $annotationfile->get_source());
         $this->assertEquals('annotated', $annotationfile->get_content());
+        $this->assertEquals(
+            [$submissionfile->get_id() => $annotationfile->get_id()],
+            $this->file_ids(lib::fetch_draft_annotations($draftitemid))
+        );
+        $this->assertEmpty($this->fetch_annotation_files($submissionfile->get_itemid()));
     }
 
-    public function test_save_annotations_replaces_existing_annotations(): void {
-        $submissionfile = $this->create_submission_file('submission.pdf');
-        $this->setUser($this->teacher);
-
-        lib::save_annotations($submissionfile, 10, $this->create_upload('first'), 5);
-        $annotationfile = lib::save_annotations($submissionfile, 10, $this->create_upload('second'), 6);
-
-        $annotations = $this->fetch_annotation_files(10);
-        $this->assertCount(1, $annotations);
-        $this->assertEquals($annotationfile->get_id(), reset($annotations)->get_id());
-        $this->assertEquals('second', $annotationfile->get_content());
-    }
-
-    public function test_save_annotations_keeps_annotations_for_other_files_and_items(): void {
+    public function test_save_annotations_replaces_draft_copy(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $otherfile = $this->create_submission_file('other.pdf');
         $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
 
-        $otherfileannotation = lib::save_annotations($otherfile, 10, $this->create_upload('other file'), 10);
-        $otheritemannotation = lib::save_annotations($submissionfile, 11, $this->create_upload('other item'), 10);
+        $otherannotation = lib::save_annotations($otherfile, $draftitemid, $this->create_upload('other'), 5);
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
+        $annotationfile = lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('second'), 6);
 
-        lib::save_annotations($submissionfile, 10, $this->create_upload('annotated'), 9);
-        lib::save_annotations($submissionfile, 10, $this->create_upload('annotated again'), 15);
+        $this->assertEquals(
+            [$otherfile->get_id() => $otherannotation->get_id(), $submissionfile->get_id() => $annotationfile->get_id()],
+            $this->file_ids(lib::fetch_draft_annotations($draftitemid))
+        );
+        $this->assertEquals('second', $annotationfile->get_content());
+    }
 
-        $fs = get_file_storage();
-        $this->assertNotFalse($fs->get_file_by_id($otherfileannotation->get_id()));
-        $this->assertNotFalse($fs->get_file_by_id($otheritemannotation->get_id()));
-        $this->assertCount(2, $this->fetch_annotation_files(10));
-        $this->assertCount(1, $this->fetch_annotation_files(11));
+    public function test_drafts_are_private_to_their_user(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('teacher'), 7);
+
+        $this->setUser($this->otherteacher);
+        $this->assertEmpty(lib::fetch_draft_annotations($draftitemid));
+        $otherdraftitemid = lib::prepare_draft(0, $this->context);
+        $this->assertEmpty(lib::fetch_draft_annotations($otherdraftitemid));
+        lib::clear_draft_annotations($draftitemid, $submissionfile->get_id());
+
+        $this->setUser($this->teacher);
+        $this->assertCount(1, lib::fetch_draft_annotations($draftitemid));
+    }
+
+    public function test_save_draft_stores_annotations_against_item(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('annotated'), 9);
+
+        lib::save_draft($draftitemid, $this->context, 42);
+
+        $annotations = $this->fetch_annotation_files(42);
+        $this->assertCount(1, $annotations);
+        $annotation = reset($annotations);
+        $this->assertEquals($submissionfile->get_id(), $annotation->get_source());
+        $this->assertEquals($this->teacher->id, $annotation->get_userid());
+        $this->assertEquals('annotated', $annotation->get_content());
+    }
+
+    public function test_prepare_draft_copies_saved_annotations_for_editing(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $otherfile = $this->create_submission_file('other.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
+        lib::save_annotations($otherfile, $draftitemid, $this->create_upload('other'), 5);
+        lib::save_draft($draftitemid, $this->context, 42);
+
+        $editdraftitemid = lib::prepare_draft(0, $this->context, 42);
+        $drafts = lib::fetch_draft_annotations($editdraftitemid);
+        $this->assertEqualsCanonicalizing([$submissionfile->get_id(), $otherfile->get_id()], array_keys($drafts));
+
+        lib::save_annotations($submissionfile, $editdraftitemid, $this->create_upload('second'), 6);
+        lib::clear_draft_annotations($editdraftitemid, $otherfile->get_id());
+        lib::save_draft($editdraftitemid, $this->context, 42);
+
+        $annotations = $this->fetch_annotation_files(42);
+        $this->assertCount(1, $annotations);
+        $annotation = reset($annotations);
+        $this->assertEquals($submissionfile->get_id(), $annotation->get_source());
+        $this->assertEquals('second', $annotation->get_content());
+    }
+
+    public function test_save_draft_keeps_other_items(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft(0, $this->context);
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
+        lib::save_draft($draftitemid, $this->context, 42);
+
+        $this->setUser($this->otherteacher);
+        $otherdraftitemid = lib::prepare_draft(0, $this->context);
+        lib::save_annotations($submissionfile, $otherdraftitemid, $this->create_upload('second'), 6);
+        lib::save_draft($otherdraftitemid, $this->context, 43);
+
+        $first = $this->fetch_annotation_files(42);
+        $second = $this->fetch_annotation_files(43);
+        $this->assertEquals('first', reset($first)->get_content());
+        $this->assertEquals('second', reset($second)->get_content());
     }
 
     private function create_submission_file(string $filename): stored_file {
@@ -120,5 +186,9 @@ final class lib_test extends advanced_testcase {
             lib::fetch_annotations($this->context, $pdfitemid),
             fn(stored_file $file) => !$file->is_directory()
         );
+    }
+
+    private function file_ids(array $files): array {
+        return array_map(fn(stored_file $file) => $file->get_id(), $files);
     }
 }
