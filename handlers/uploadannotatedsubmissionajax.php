@@ -38,6 +38,9 @@ require_sesskey();
 
 $fs = get_file_storage();
 $annotatedfile = $fs->get_file_by_id($annotatedfileid);
+if (!$annotatedfile) {
+    throw new moodle_exception('refreshpageforchanges', 'local_pdfjs');
+}
 $context = context::instance_by_id($annotatedfile->get_contextid());
 
 require_login($context->get_course_context()->instanceid);
@@ -55,8 +58,10 @@ $uploadedfile = reset($_FILES);
 if (!empty($uploadedfile['error'])) {
     throw new moodle_exception('badfile: ' . $uploadedfile['error']);
 }
-if ($uploadedfile['type'] !== 'application/pdf') {
-    throw new moodle_exception('badfile: ' . $uploadedfile['type']);
+// Check what the file is, rather than what the browser says it is.
+$mimetype = file_storage::mimetype_from_file($uploadedfile['tmp_name']);
+if ($mimetype !== 'application/pdf') {
+    throw new moodle_exception('badfile: ' . $mimetype);
 }
 if (($uploadedfile['size'] > get_max_upload_file_size($CFG->maxbytes))) {
     throw new moodle_exception('maxbytes', 'error');
