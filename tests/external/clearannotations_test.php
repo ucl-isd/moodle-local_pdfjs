@@ -55,7 +55,6 @@ final class clearannotations_test extends advanced_testcase {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $otherfile = $this->create_submission_file('other.pdf');
         $this->setUser($this->teacher);
-        lib::register_file_for_annotating($submissionfile->get_id());
         $draftitemid = lib::prepare_draft($this->context);
         $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
         $otherannotation = $this->save_annotations($otherfile, $draftitemid);
@@ -77,7 +76,6 @@ final class clearannotations_test extends advanced_testcase {
         $savedannotations = $this->fetch_annotation_files(10);
 
         $this->setUser($this->student);
-        lib::register_file_for_annotating($submissionfile->get_id());
         $this->clear($draftitemid, $submissionfile->get_id());
         $this->clear(10, $submissionfile->get_id());
 
@@ -103,26 +101,11 @@ final class clearannotations_test extends advanced_testcase {
         $this->setUser($user);
         $draftitemid = lib::prepare_draft($this->context);
         $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
-        lib::register_file_for_annotating($submissionfile->get_id());
 
         try {
             $this->clear($draftitemid, $submissionfile->get_id());
             $this->fail('Expected a required_capability_exception');
         } catch (required_capability_exception $e) {
-            $this->assertNotFalse(get_file_storage()->get_file_by_id($annotationfile->get_id()));
-        }
-    }
-
-    public function test_clear_requires_file_registered_for_annotating(): void {
-        $submissionfile = $this->create_submission_file('submission.pdf');
-        $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft($this->context);
-        $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
-
-        try {
-            $this->clear($draftitemid, $submissionfile->get_id());
-            $this->fail('Expected an exception for a file not registered for annotating');
-        } catch (\moodle_exception $e) {
             $this->assertNotFalse(get_file_storage()->get_file_by_id($annotationfile->get_id()));
         }
     }

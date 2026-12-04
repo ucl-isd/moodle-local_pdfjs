@@ -31,37 +31,6 @@ use stdClass;
 use stored_file;
 
 class lib {
-    public static function register_file_for_annotating(int $fileid): void {
-        global $SESSION;
-
-        if (!isset($SESSION)) {
-            throw new Exception('session not set');
-        }
-
-        if (!isset($SESSION->local_pdfjs_annotatingfiles)) {
-            $SESSION->local_pdfjs_annotatingfiles = [];
-        }
-
-        if (!in_array($fileid, $SESSION->local_pdfjs_annotatingfiles)) {
-            $SESSION->local_pdfjs_annotatingfiles[] = $fileid;
-        }
-    }
-
-    public static function file_registered_for_annotating(int $fileid): bool {
-        global $SESSION;
-
-        return
-            isset($SESSION->local_pdfjs_annotatingfiles)
-            &&
-            in_array($fileid, $SESSION->local_pdfjs_annotatingfiles);
-    }
-
-    public static function require_file_registered_for_annotating(int $fileid): void {
-        if (!self::file_registered_for_annotating($fileid)) {
-            throw new moodle_exception('filenotregisteredforannotating', 'local_pdfjs');
-        }
-    }
-
     public static function register_file_for_viewing(int $fileid): void {
         global $SESSION;
 

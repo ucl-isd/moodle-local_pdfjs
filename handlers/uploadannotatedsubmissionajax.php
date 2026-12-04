@@ -33,7 +33,6 @@ require(__DIR__ . '/../../../config.php');
 $draftitemid = required_param('draftitemid', PARAM_INT);
 $annotatedfileid = required_param('annotatedfileid', PARAM_INT);
 
-lib::require_file_registered_for_annotating($annotatedfileid);
 require_sesskey();
 
 $fs = get_file_storage();

@@ -142,9 +142,6 @@ class pdf implements renderable, templatable {
                 $model['annotatedfileurl'] = $this->get_annotated_file_url($annotatedfiles[$file->get_id()]);
             }
 
-            if (!$this->readonly) {
-                lib::register_file_for_annotating($file->get_id());
-            }
             $pdfviewerurl = new moodle_url(
                 "/local/pdfjs/lib/pdfjs/web/viewer.html",
                 [

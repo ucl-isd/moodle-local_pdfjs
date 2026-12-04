@@ -72,7 +72,6 @@ class clearannotations extends external_api {
         }
 
         require_capability('local/pdfjs:annotatepdf', context::instance_by_id($file->get_contextid()));
-        lib::require_file_registered_for_annotating($file->get_id());
 
         lib::clear_draft_annotations($draftitemid, $file->get_id());
 
