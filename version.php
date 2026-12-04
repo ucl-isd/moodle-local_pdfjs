@@ -25,6 +25,6 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026120500;
+$plugin->version   = 2026120800;
 $plugin->requires  = 2024100700;
 $plugin->component = 'local_pdfjs';
