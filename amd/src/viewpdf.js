@@ -110,6 +110,46 @@ var controller = {
 
 
 /**
+ * Whether a viewer's annotations have changed since they were loaded or last saved.
+ *
+ * @param {String} pdfitemid The viewers' key.
+ * @param {String} fileid The file shown in the viewer.
+ * @returns {Boolean}
+ */
+const viewerchanged = (pdfitemid, fileid) =>
+    window.viewerLib[pdfitemid][fileid].PDFViewerApplication._hasChanges()
+    || replacedviewers.has(pdfitemid + '_' + fileid);
+
+/**
+ * The files whose viewers have unsaved annotations.
+ *
+ * @param {String} pdfitemid The viewers' key.
+ * @returns {String[]}
+ */
+const changedfiles = (pdfitemid) =>
+    Object.keys(window.viewerLib?.[pdfitemid] ?? {}).filter(fileid => viewerchanged(pdfitemid, fileid));
+
+/**
+ * Whether any of the viewers have unsaved annotations.
+ *
+ * @param {String} pdfitemid The viewers' key.
+ * @returns {Boolean}
+ */
+export const haschanges = (pdfitemid) => changedfiles(pdfitemid).length > 0;
+
+/**
+ * Save the annotations in every viewer that has changes to the current user's draft area.
+ *
+ * For pages that save their form without submitting it, e.g. by AJAX, which must wait for this first.
+ *
+ * @param {String} pdfitemid The viewers' key.
+ * @returns {Promise<Boolean>} Whether all of them were saved.
+ */
+export const saveall = (pdfitemid) =>
+    Promise.all(changedfiles(pdfitemid).map(fileid => controller.saveannotations(pdfitemid, fileid)))
+        .then(results => results.every(Boolean));
+
+/**
  * Replace the annotations in a viewer with those in another copy of the file, to be saved with the form.
  *
  * @param {String} pdfitemid The viewers' key.
@@ -194,21 +234,9 @@ export const init = async (formwrapperid, pdfitemid) => {
 
             event.preventDefault();
 
-            var saveannotationspromises = [];
-
-            for (const fileid in window.viewerLib[pdfitemid]) {
-                // Exit if no annotations have been added/removed/modified.
-                if (
-                    window.viewerLib[pdfitemid][fileid].PDFViewerApplication._hasChanges()
-                    || replacedviewers.has(pdfitemid + '_' + fileid)
-                ) {
-                    saveannotationspromises.push(controller.saveannotations(pdfitemid, fileid));
-                }
-            }
-
-            Promise.all(saveannotationspromises).then(results => {
+            saveall(pdfitemid).then(saved => {
                 // Leave the marker on the form, with the error showing, rather than lose their annotations.
-                if (!results.every(Boolean)) {
+                if (!saved) {
                     return false;
                 }
 
