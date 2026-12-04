@@ -41,6 +41,7 @@ class pdf implements renderable, templatable {
     private string $component;
     private string $formwrapperid;
     private bool $readonly;
+    private bool $fillcontainer = false;
 
     /**
      * Show PDFs with any annotations saved against an item, without annotation tools.
@@ -103,6 +104,19 @@ class pdf implements renderable, templatable {
     }
 
     /**
+     * Make the viewers fill the height of the element they are shown in, rather than the screen.
+     *
+     * The element must have a height of its own, e.g. a fixed-height panel.
+     *
+     * @return self
+     */
+    public function fill_container(): self {
+        $this->fillcontainer = true;
+
+        return $this;
+    }
+
+    /**
      * Export this data so it can be used as the context for a mustache template.
      *
      * @param renderer_base $output The renderer
@@ -157,6 +171,7 @@ class pdf implements renderable, templatable {
         }
 
         $template->readonly = $this->readonly;
+        $template->fillcontainer = $this->fillcontainer;
 
         return $template;
     }

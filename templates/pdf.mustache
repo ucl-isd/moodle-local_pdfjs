@@ -14,6 +14,7 @@
     along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 }}
 
+<div class="local_pdfjs_viewers{{#fillcontainer}} d-flex flex-column h-100{{/fillcontainer}}">
 <ul class="nav nav-pills mb-3" id="pills-tab" role="tablist">
     {{#files}}
         <li class="nav-item" role="presentation">
@@ -29,14 +30,14 @@
         </li>
     {{/files}}
 </ul>
-<div class="tab-content min-vh-100 embed-responsive embed-responsive-4by3" id="pills-tabContent">
+<div class="tab-content {{#fillcontainer}}flex-grow-1{{/fillcontainer}}{{^fillcontainer}}min-vh-100 embed-responsive embed-responsive-4by3{{/fillcontainer}}" id="pills-tabContent">
     {{#files}}
         <iframe
                 aria-labelledby="pills_{{pdfitemid}}_{{fileid}}"
                 role="tabpanel"
                 id="pdfjsiframe_{{pdfitemid}}_{{fileid}}"
                 name="pdfjsiframe_{{pdfitemid}}_{{fileid}}"
-                class="tab-pane fade embed-responsive-item {{#isfirst}}show active{{/isfirst}}"
+                class="tab-pane fade {{#fillcontainer}}w-100 h-100 border-0{{/fillcontainer}}{{^fillcontainer}}embed-responsive-item{{/fillcontainer}} {{#isfirst}}show active{{/isfirst}}"
                 data-pdfitemid="{{pdfitemid}}"
                 data-fileid="{{fileid}}"
                 data-fileurl="{{fileurl}}"
@@ -45,6 +46,7 @@
                 loading="lazy"
         ></iframe>
     {{/files}}
+</div>
 </div>
 
 {{#js}}
