@@ -75,6 +75,17 @@ final class provider_test extends provider_testcase {
         $this->assertEquals(['other.pdf'], $this->annotation_filenames());
     }
 
+    public function test_delete_annotations_for_items(): void {
+        $this->create_annotation(5, 'first.pdf');
+        $this->create_annotation(6, 'second.pdf');
+        $this->create_annotation(7, 'other.pdf');
+
+        provider::delete_annotations_for_items($this->context, [5, 6]);
+        provider::delete_annotations_for_items($this->context, []);
+
+        $this->assertEquals(['other.pdf'], $this->annotation_filenames());
+    }
+
     public function test_delete_annotations_in_context(): void {
         $this->create_annotation(5, 'first.pdf');
         $this->create_annotation(6, 'other.pdf');

@@ -320,6 +320,100 @@ class lib {
     }
 
     /**
+     * Whether the current user's draft annotations differ from those saved against an item.
+     *
+     * @param int $draftitemid The current user's draft item id.
+     * @param context $context The context the annotations are stored in.
+     * @param int|null $itemid The item the annotations are saved against, or null if it has not been saved yet.
+     * @return bool
+     */
+    public static function draft_differs(int $draftitemid, context $context, ?int $itemid): bool {
+        $draft = [];
+        foreach (self::fetch_draft_annotations($draftitemid) as $sourceid => $file) {
+            $draft[$sourceid] = $file->get_contenthash();
+        }
+
+        $saved = [];
+        if ($itemid) {
+            foreach (self::fetch_annotations($context, $itemid) as $file) {
+                $saved[$file->get_source()] = $file->get_contenthash();
+            }
+        }
+
+        ksort($draft);
+        ksort($saved);
+
+        return $draft != $saved;
+    }
+
+    /**
+     * Point restored annotations at the restored copies of the files they annotate.
+     *
+     * Each annotation records the id of the file it annotates as its source, and restored files get new ids.
+     * Call this once the annotated files and the annotations have both been restored, while the restore's
+     * temporary tables still exist. Annotations whose file was not restored are deleted, as nothing can show them.
+     *
+     * @param string $restoreid The restore's id.
+     * @param int $oldcontextid The context the files were backed up from.
+     * @param int $newcontextid The context they were restored to.
+     * @param string $component Component of the annotated files, e.g. assignsubmission_file.
+     * @param string $filearea File area of the annotated files.
+     * @param callable $mapitemid Given an annotated file's old item id, returns its new one, or false if it was not restored.
+     * @param int|null $itemid Only remap the annotations saved against this item, or null for all in the context.
+     */
+    public static function remap_sources_after_restore(
+        string $restoreid,
+        int $oldcontextid,
+        int $newcontextid,
+        string $component,
+        string $filearea,
+        callable $mapitemid,
+        ?int $itemid = null
+    ): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+
+        $fs = get_file_storage();
+        $annotations = $fs->get_area_files($newcontextid, 'local_pdfjs', 'pdfannotations', $itemid ?? false, 'id', false);
+        if (empty($annotations)) {
+            return;
+        }
+
+        // The backed up annotated files, keyed by their old ids.
+        $oldfiles = [];
+        $records = $DB->get_recordset('backup_files_temp', [
+            'backupid' => $restoreid,
+            'contextid' => $oldcontextid,
+            'component' => $component,
+            'filearea' => $filearea,
+        ]);
+        foreach ($records as $record) {
+            $oldfile = (object)\backup_controller_dbops::decode_backup_temp_info($record->info);
+            $oldfiles[$oldfile->id] = $oldfile;
+        }
+        $records->close();
+
+        foreach ($annotations as $annotation) {
+            $oldfile = $oldfiles[$annotation->get_source()] ?? null;
+            $newitemid = $oldfile ? $mapitemid((int)$oldfile->itemid) : false;
+            $newfile = $newitemid ? $fs->get_file(
+                $newcontextid,
+                $component,
+                $filearea,
+                $newitemid,
+                $oldfile->filepath,
+                $oldfile->filename
+            ) : false;
+
+            if ($newfile) {
+                $annotation->set_source((string)$newfile->get_id());
+            } else {
+                $annotation->delete();
+            }
+        }
+    }
+
+    /**
      * Options for the annotations draft area: one annotated copy per file, with no limits of its own.
      *
      * @return array

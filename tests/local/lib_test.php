@@ -242,6 +242,31 @@ final class lib_test extends advanced_testcase {
         $this->assertNotEquals($draftitemid, lib::prepare_draft($this->context, 42, 'submission1'));
     }
 
+    public function test_draft_differs_from_saved_annotations(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+
+        // An empty draft for an item with nothing saved has no changes.
+        $draftitemid = lib::prepare_draft($this->context);
+        $this->assertFalse(lib::draft_differs($draftitemid, $this->context, null));
+        $this->assertFalse(lib::draft_differs($draftitemid, $this->context, 42));
+
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
+        $this->assertTrue(lib::draft_differs($draftitemid, $this->context, null));
+        $this->assertTrue(lib::draft_differs($draftitemid, $this->context, 42));
+
+        // Once saved, a draft prepared from them has no changes until they are changed.
+        lib::save_draft($draftitemid, $this->context, 42);
+        $editdraftitemid = lib::prepare_draft($this->context, 42);
+        $this->assertFalse(lib::draft_differs($editdraftitemid, $this->context, 42));
+
+        lib::save_annotations($submissionfile, $editdraftitemid, $this->create_upload('second'), 6);
+        $this->assertTrue(lib::draft_differs($editdraftitemid, $this->context, 42));
+
+        lib::clear_draft_annotations($editdraftitemid, $submissionfile->get_id());
+        $this->assertTrue(lib::draft_differs($editdraftitemid, $this->context, 42));
+    }
+
     private function create_submission_file(string $filename): stored_file {
         return get_file_storage()->create_file_from_string([
             'contextid' => $this->context->id,

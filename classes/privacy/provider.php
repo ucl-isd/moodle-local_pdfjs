@@ -74,6 +74,23 @@ class provider implements metadata_provider, plugin_provider {
     }
 
     /**
+     * Delete the annotations stored against several items.
+     *
+     * @param context $context The context the annotations are stored in.
+     * @param int[] $itemids The items the annotations belong to.
+     */
+    public static function delete_annotations_for_items(context $context, array $itemids): void {
+        global $DB;
+
+        if (empty($itemids)) {
+            return;
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal($itemids, SQL_PARAMS_NAMED);
+        get_file_storage()->delete_area_files_select($context->id, 'local_pdfjs', 'pdfannotations', $insql, $params);
+    }
+
+    /**
      * Delete all annotations stored in a context.
      *
      * @param context $context The context the annotations are stored in.
