@@ -24,6 +24,8 @@ import {prefetchStrings} from 'core/prefetch';
 import {getString} from 'core/str';
 import {add as addToast} from 'core/toast';
 import Config from 'core/config';
+import {markFormAsDirty} from 'core_form/changechecker';
+import Notification from 'core/notification';
 
 // Viewers whose annotations were replaced by loadannotations(), which pdf.js does not count as a change.
 const replacedviewers = new Set();
@@ -54,7 +56,6 @@ var controller = {
                         }
                         pdfjsinstance.PDFViewerApplication.pdfDocument.annotationStorage.resetModified();
                         replacedviewers.delete(pdfitemid + '_' + fileid);
-                        addToast(getString('annotationssaved', 'local_pdfjs'), {type: 'success'});
                         return true;
                     });
             })
@@ -83,13 +84,16 @@ var controller = {
         }])[0]
             .then((result) => {
                 if (!result.success) {
-                    return addToast(result.message, {type: 'error'});
+                    addToast(result.message, {type: 'error'});
+                    return false;
                 }
                 controller.loadpdf(pdfitemid, fileid, fileurl);
-                return addToast(getString('annotationscleared', 'local_pdfjs'), {type: 'success'});
+                addToast(getString('annotationscleared', 'local_pdfjs'), {type: 'success'});
+                return true;
             })
             .catch((error) => {
                 addToast(error, {type: 'error'});
+                return false;
             });
     },
 
@@ -153,13 +157,25 @@ export const init = async (formwrapperid, pdfitemid) => {
             return;
         }
 
+        const iframe = document.getElementById("pdfjsiframe_" + message.data.pdfitemid + "_" + message.data.fileid);
+
+        // The toolbar's buttons only change the draft, so mark the iframe's form as changed to warn before leaving it.
         if (message.data.message == 'clearannotations') {
-            const iframe = document.getElementById("pdfjsiframe_" + message.data.pdfitemid + "_" + message.data.fileid);
-            controller.clearannotations(message.data.pdfitemid, message.data.fileid, iframe.dataset.fileurl);
+            controller.clearannotations(message.data.pdfitemid, message.data.fileid, iframe.dataset.fileurl)
+                .then(cleared => cleared && markFormAsDirty(iframe))
+                .catch(Notification.exception);
         }
 
         if (message.data.message == 'saveannotations') {
-            controller.saveannotations(message.data.pdfitemid, message.data.fileid);
+            controller.saveannotations(message.data.pdfitemid, message.data.fileid)
+                .then(saved => {
+                    if (saved) {
+                        addToast(getString('annotationssaved', 'local_pdfjs'), {type: 'success'});
+                        markFormAsDirty(iframe);
+                    }
+                    return saved;
+                })
+                .catch(Notification.exception);
         }
 
         if (message.data.message == 'togglefullscreen') {
