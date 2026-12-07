@@ -49,14 +49,18 @@ var controller = {
                 })
                     .then(response => response.json())
                     .then(parsedresponse => {
-                        if (parsedresponse.fileid) {
-                            pdfjsinstance.PDFViewerApplication.pdfDocument.annotationStorage.resetModified();
-                            replacedviewers.delete(pdfitemid + '_' + fileid);
-                            return addToast(getString('annotationssaved', 'local_pdfjs'), {type: 'success'});
-                        } else {
-                            return addToast(getString('annotationssavefailed', 'local_pdfjs'), {type: 'error'});
+                        if (!parsedresponse.fileid) {
+                            throw new Error('Annotations could not be saved');
                         }
+                        pdfjsinstance.PDFViewerApplication.pdfDocument.annotationStorage.resetModified();
+                        replacedviewers.delete(pdfitemid + '_' + fileid);
+                        addToast(getString('annotationssaved', 'local_pdfjs'), {type: 'success'});
+                        return true;
                     });
+            })
+            .catch(() => {
+                addToast(getString('annotationssavefailed', 'local_pdfjs'), {type: 'error'});
+                return false;
             });
     },
 
@@ -165,6 +169,11 @@ export const init = async (formwrapperid, pdfitemid) => {
 
     if (formwrapper) {
         formwrapper.addEventListener("submit", (event => {
+            // Cancel throws away any changes, so leave the annotations unsaved.
+            if (event.submitter?.name === 'cancel' || event.submitter?.dataset.cancel) {
+                return;
+            }
+
             event.preventDefault();
 
             var saveannotationspromises = [];
@@ -179,7 +188,12 @@ export const init = async (formwrapperid, pdfitemid) => {
                 }
             }
 
-            Promise.allSettled(saveannotationspromises).then(() => {
+            Promise.all(saveannotationspromises).then(results => {
+                // Leave the marker on the form, with the error showing, rather than lose their annotations.
+                if (!results.every(Boolean)) {
+                    return false;
+                }
+
                 if (event.submitter.type === 'submit') {
                     const input = window.document.createElement('input');
                     input.setAttribute('type', 'hidden');
@@ -195,6 +209,7 @@ export const init = async (formwrapperid, pdfitemid) => {
                 }
 
                 event.target.submit();
+                return true;
             });
         }));
     }
