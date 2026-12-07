@@ -53,7 +53,7 @@ final class lib_test extends advanced_testcase {
     public function test_save_annotations_creates_draft_file(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
 
         $annotationfile = lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('annotated'), 9);
 
@@ -75,7 +75,7 @@ final class lib_test extends advanced_testcase {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $otherfile = $this->create_submission_file('other.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
 
         $otherannotation = lib::save_annotations($otherfile, $draftitemid, $this->create_upload('other'), 5);
         lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
@@ -91,12 +91,12 @@ final class lib_test extends advanced_testcase {
     public function test_drafts_are_private_to_their_user(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('teacher'), 7);
 
         $this->setUser($this->otherteacher);
         $this->assertEmpty(lib::fetch_draft_annotations($draftitemid));
-        $otherdraftitemid = lib::prepare_draft(0, $this->context);
+        $otherdraftitemid = lib::prepare_draft($this->context);
         $this->assertEmpty(lib::fetch_draft_annotations($otherdraftitemid));
         lib::clear_draft_annotations($draftitemid, $submissionfile->get_id());
 
@@ -107,7 +107,7 @@ final class lib_test extends advanced_testcase {
     public function test_save_draft_stores_annotations_against_item(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('annotated'), 9);
 
         lib::save_draft($draftitemid, $this->context, 42);
@@ -124,12 +124,12 @@ final class lib_test extends advanced_testcase {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $otherfile = $this->create_submission_file('other.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
         lib::save_annotations($otherfile, $draftitemid, $this->create_upload('other'), 5);
         lib::save_draft($draftitemid, $this->context, 42);
 
-        $editdraftitemid = lib::prepare_draft(0, $this->context, 42);
+        $editdraftitemid = lib::prepare_draft($this->context, 42);
         $drafts = lib::fetch_draft_annotations($editdraftitemid);
         $this->assertEqualsCanonicalizing([$submissionfile->get_id(), $otherfile->get_id()], array_keys($drafts));
 
@@ -147,12 +147,12 @@ final class lib_test extends advanced_testcase {
     public function test_save_draft_keeps_other_items(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('first'), 5);
         lib::save_draft($draftitemid, $this->context, 42);
 
         $this->setUser($this->otherteacher);
-        $otherdraftitemid = lib::prepare_draft(0, $this->context);
+        $otherdraftitemid = lib::prepare_draft($this->context);
         lib::save_annotations($submissionfile, $otherdraftitemid, $this->create_upload('second'), 6);
         lib::save_draft($otherdraftitemid, $this->context, 43);
 
@@ -160,6 +160,86 @@ final class lib_test extends advanced_testcase {
         $second = $this->fetch_annotation_files(43);
         $this->assertEquals('first', reset($first)->get_content());
         $this->assertEquals('second', reset($second)->get_content());
+    }
+
+    public function test_prepare_draft_reuses_draft_by_key(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('unsaved'), 7);
+
+        // Reloading the page keeps the draft, and its annotations.
+        $this->assertEquals($draftitemid, lib::prepare_draft($this->context, 42, 'submission1'));
+        $this->assertEquals('unsaved', lib::fetch_draft_annotations($draftitemid)[$submissionfile->get_id()]->get_content());
+
+        // Other keys get their own, whether or not anything has been saved yet.
+        $this->assertNotEquals($draftitemid, lib::prepare_draft($this->context, 42, 'submission2'));
+        $this->assertNotEquals($draftitemid, lib::prepare_draft($this->context, null, 'submission3'));
+    }
+
+    public function test_prepare_draft_does_not_reuse_draft_without_key(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft($this->context, 42);
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('unsaved'), 7);
+
+        $this->assertNotEquals($draftitemid, lib::prepare_draft($this->context, 42));
+    }
+
+    public function test_prepare_draft_does_not_reuse_empty_draft(): void {
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+
+        $this->assertNotEquals($draftitemid, lib::prepare_draft($this->context, 42, 'submission1'));
+    }
+
+    public function test_prepare_draft_starts_again_after_saving(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('saved'), 5);
+        lib::save_draft($draftitemid, $this->context, 42);
+
+        $newdraftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+
+        $this->assertNotEquals($draftitemid, $newdraftitemid);
+        $this->assertEquals('saved', lib::fetch_draft_annotations($newdraftitemid)[$submissionfile->get_id()]->get_content());
+    }
+
+    public function test_prepare_draft_starts_again_when_saved_annotations_change(): void {
+        global $SESSION;
+
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('mine'), 4);
+        $teachersession = $SESSION;
+
+        // Someone else saves annotations against the item, in their own session, which the draft would overwrite.
+        $this->setUser($this->otherteacher);
+        $otherdraftitemid = lib::prepare_draft($this->context);
+        lib::save_annotations($submissionfile, $otherdraftitemid, $this->create_upload('theirs'), 6);
+        lib::save_draft($otherdraftitemid, $this->context, 42);
+
+        $this->setUser($this->teacher);
+        $SESSION = $teachersession;
+        $newdraftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+
+        $this->assertNotEquals($draftitemid, $newdraftitemid);
+        $this->assertEmpty(lib::fetch_draft_annotations($draftitemid));
+        $this->assertEquals('theirs', lib::fetch_draft_annotations($newdraftitemid)[$submissionfile->get_id()]->get_content());
+    }
+
+    public function test_discard_draft(): void {
+        $submissionfile = $this->create_submission_file('submission.pdf');
+        $this->setUser($this->teacher);
+        $draftitemid = lib::prepare_draft($this->context, 42, 'submission1');
+        lib::save_annotations($submissionfile, $draftitemid, $this->create_upload('unsaved'), 7);
+
+        lib::discard_draft($draftitemid);
+
+        $this->assertEmpty(lib::fetch_draft_annotations($draftitemid));
+        $this->assertNotEquals($draftitemid, lib::prepare_draft($this->context, 42, 'submission1'));
     }
 
     private function create_submission_file(string $filename): stored_file {

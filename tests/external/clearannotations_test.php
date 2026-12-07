@@ -56,7 +56,7 @@ final class clearannotations_test extends advanced_testcase {
         $otherfile = $this->create_submission_file('other.pdf');
         $this->setUser($this->teacher);
         lib::register_file_for_annotating($submissionfile->get_id());
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
         $otherannotation = $this->save_annotations($otherfile, $draftitemid);
 
@@ -71,7 +71,7 @@ final class clearannotations_test extends advanced_testcase {
     public function test_clear_cannot_remove_other_users_drafts_or_saved_annotations(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         $draftannotation = $this->save_annotations($submissionfile, $draftitemid);
         lib::save_draft($draftitemid, $this->context, 10);
         $savedannotations = $this->fetch_annotation_files(10);
@@ -101,7 +101,7 @@ final class clearannotations_test extends advanced_testcase {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $user = $this->getDataGenerator()->create_user();
         $this->setUser($user);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
         lib::register_file_for_annotating($submissionfile->get_id());
 
@@ -116,7 +116,7 @@ final class clearannotations_test extends advanced_testcase {
     public function test_clear_requires_file_registered_for_annotating(): void {
         $submissionfile = $this->create_submission_file('submission.pdf');
         $this->setUser($this->teacher);
-        $draftitemid = lib::prepare_draft(0, $this->context);
+        $draftitemid = lib::prepare_draft($this->context);
         $annotationfile = $this->save_annotations($submissionfile, $draftitemid);
 
         try {

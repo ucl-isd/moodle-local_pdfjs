@@ -102,16 +102,47 @@ class lib {
      * Annotations are made in the draft area, and only become visible to anyone else when the calling plugin
      * saves the draft against its own item with {@see save_draft()}, in the same way as a form's file manager.
      *
-     * @param int|null $draftitemid The draft item id submitted with the form, or 0/null to start a new draft area.
+     * Given a key, the draft area is remembered for the rest of the user's session, so reloading the page or coming
+     * back to it later keeps annotations saved to the draft. It is started again if the item's saved annotations
+     * have changed since, once core deletes the draft area after four days, or after {@see discard_draft()}.
+     *
+     * When the form is shown again, e.g. after a validation error, carry on with the draft item id it submitted instead.
+     *
      * @param context $context The context the annotations are stored in.
      * @param int|null $itemid The item whose saved annotations should be copied into the draft, if any.
+     * @param string|null $key What is being annotated, unique within the context, to reuse the draft area for it.
+     *     Without one, a new draft area is started every time.
      * @return int The draft item id.
      */
-    public static function prepare_draft(?int $draftitemid, context $context, ?int $itemid = null): int {
+    public static function prepare_draft(context $context, ?int $itemid = null, ?string $key = null): int {
+        global $SESSION;
+
+        if ($key === null) {
+            return self::new_draft($context, $itemid);
+        }
+
+        $savedstate = self::saved_state($context, $itemid);
+        $draftitemid = self::remembered_draft($context, $key, $savedstate) ?? self::new_draft($context, $itemid);
+        $SESSION->local_pdfjs_drafts[$context->id][$key] = (object)[
+            'draftitemid' => $draftitemid,
+            'savedstate' => $savedstate,
+        ];
+
+        return $draftitemid;
+    }
+
+    /**
+     * Start a new draft area, holding the item's saved annotations if it has any.
+     *
+     * @param context $context
+     * @param int|null $itemid
+     * @return int The draft item id.
+     */
+    private static function new_draft(context $context, ?int $itemid): int {
         global $CFG;
         require_once($CFG->libdir . '/filelib.php');
 
-        $draftitemid = (int)$draftitemid;
+        $draftitemid = 0;
         file_prepare_draft_area($draftitemid, $context->id, 'local_pdfjs', 'pdfannotations', $itemid, self::draft_options());
 
         return $draftitemid;
@@ -129,6 +160,90 @@ class lib {
         require_once($CFG->libdir . '/filelib.php');
 
         file_save_draft_area_files($draftitemid, $context->id, 'local_pdfjs', 'pdfannotations', $itemid, self::draft_options());
+
+        // The draft has been used, so the next time the item is annotated starts from what was saved.
+        self::forget_draft($draftitemid);
+    }
+
+    /**
+     * Throw away the current user's draft annotations, e.g. when they cancel the form.
+     *
+     * @param int $draftitemid The draft item id the annotations were made in.
+     */
+    public static function discard_draft(int $draftitemid): void {
+        global $USER;
+
+        get_file_storage()->delete_area_files(context_user::instance($USER->id)->id, 'user', 'draft', $draftitemid);
+        self::forget_draft($draftitemid);
+    }
+
+    /**
+     * The draft area remembered for something being annotated, if it still exists and is still up to date.
+     *
+     * @param context $context
+     * @param string $key
+     * @param string $savedstate The saved annotations' state now, from {@see saved_state()}.
+     * @return int|null The draft item id.
+     */
+    private static function remembered_draft(context $context, string $key, string $savedstate): ?int {
+        global $SESSION, $USER;
+
+        $draft = $SESSION->local_pdfjs_drafts[$context->id][$key] ?? null;
+        if (!$draft) {
+            return null;
+        }
+
+        // Core deletes draft areas after four days. Empty ones have nothing worth keeping either.
+        $usercontextid = context_user::instance($USER->id)->id;
+        $exists = get_file_storage()->file_exists($usercontextid, 'user', 'draft', $draft->draftitemid, '/', '.');
+
+        if (!$exists || $draft->savedstate !== $savedstate) {
+            // Someone has saved other annotations since, which this draft would overwrite.
+            self::discard_draft($draft->draftitemid);
+            return null;
+        }
+
+        return $draft->draftitemid;
+    }
+
+    /**
+     * Stop reusing a draft area.
+     *
+     * @param int $draftitemid
+     */
+    private static function forget_draft(int $draftitemid): void {
+        global $SESSION;
+
+        foreach ($SESSION->local_pdfjs_drafts ?? [] as $contextid => $drafts) {
+            foreach ($drafts as $key => $draft) {
+                if ($draft->draftitemid == $draftitemid) {
+                    unset($SESSION->local_pdfjs_drafts[$contextid][$key]);
+                }
+            }
+        }
+    }
+
+    /**
+     * A fingerprint of the annotations saved against an item, to tell whether they have changed.
+     *
+     * File times can't be used, as saving a draft keeps the draft files' times.
+     *
+     * @param context $context
+     * @param int|null $itemid
+     * @return string
+     */
+    private static function saved_state(context $context, ?int $itemid): string {
+        if (!$itemid) {
+            return '';
+        }
+
+        $files = [];
+        foreach (self::fetch_annotations($context, $itemid) as $file) {
+            $files[] = $file->get_source() . ':' . $file->get_contenthash();
+        }
+        sort($files);
+
+        return sha1(implode(',', $files));
     }
 
     /**
