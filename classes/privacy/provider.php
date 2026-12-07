@@ -28,6 +28,8 @@ namespace local_pdfjs\privacy;
 use context;
 use local_pdfjs\local\lib;
 use core_privacy\local\metadata\collection;
+use core_privacy\local\metadata\provider as metadata_provider;
+use core_privacy\local\request\subsystem\plugin_provider;
 use core_privacy\local\request\writer;
 
 /**
@@ -37,7 +39,7 @@ use core_privacy\local\request\writer;
  * feedback in a coursework. Only that plugin knows who each item relates to, so it exports and deletes the
  * annotations along with its own data using the methods here.
  */
-class provider implements \core_privacy\local\request\subsystem\plugin_provider, \core_privacy\local\metadata\provider {
+class provider implements metadata_provider, plugin_provider {
     /**
      * Describe the data stored by this plugin.
      *
