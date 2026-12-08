@@ -22,7 +22,14 @@
  */
 
 $string['annotationscleared'] = 'Annotations cleared';
-$string['annotationssaved'] = 'Annotations saved';
+$string['annotationssaved'] = 'Annotations saved as a draft. Save your changes on this page to keep them.';
+$string['annotationssavefailed'] = 'Annotations could not be saved';
 $string['clearannotations'] = 'Clear annotations';
+$string['filenotregisteredforannotating'] = 'This file has not been opened for annotating. Please refresh the page and try again.';
+$string['fullscreen'] = 'Full screen';
+$string['pdfjs:annotatepdf'] = 'Annotate PDF';
+$string['pdfjs:viewannotations'] = 'View annotations';
+$string['pluginname'] = 'PDF.js';
+$string['privacy:metadata:core_files'] = 'Annotated copies of PDF files are stored against items that belong to the plugin showing the PDF, such as a marker\'s feedback in a coursework. That plugin exports and deletes them along with its own data.';
 $string['refreshpageforchanges'] = 'Please refresh page to see changes';
-$string['saveannotations'] = 'Save annotations';
+$string['saveannotations'] = 'Save draft';

@@ -20,6 +20,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @author     Andrew Hancox <andrewdchancox@googlemail.com>
  */
+
 namespace local_pdfjs\external;
 
 use coding_exception;
@@ -38,7 +39,7 @@ class clearannotations extends external_api {
      */
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
-            'pdfitemid' => new external_value(PARAM_INT, 'The pdf item ID', VALUE_REQUIRED),
+            'draftitemid' => new external_value(PARAM_INT, 'The current user\'s draft item ID', VALUE_REQUIRED),
             'fileid' => new external_value(PARAM_INT, 'The annotated file ID', VALUE_REQUIRED),
         ]);
     }
@@ -46,16 +47,16 @@ class clearannotations extends external_api {
     /**
      * Execute the function.
      *
-     * @param int $pdfitemid
+     * @param int $draftitemid
      * @param int $fileid
      * @return array
      */
-    public static function execute(int $pdfitemid, int $fileid): array {
-        global $USER;
+    public static function execute(int $draftitemid, int $fileid): array {
+
         self::validate_parameters(
             self::execute_parameters(),
             [
-                'pdfitemid' => $pdfitemid,
+                'draftitemid' => $draftitemid,
                 'fileid' => $fileid,
             ]
         );
@@ -71,26 +72,10 @@ class clearannotations extends external_api {
         }
 
         require_capability('local/pdfjs:annotatepdf', context::instance_by_id($file->get_contextid()));
-        lib::file_registered_for_annotating($file->get_source());
-        if (
-            $file->get_userid() != $USER->id
-            || $file->get_itemid() != $pdfitemid
-            || $file->get_filearea() != 'pdfannotations'
-        ) {
-            return [
-                'success' => false,
-                'errorcode' => 'invalid file',
-                'message' => get_string('refreshpageforchanges', 'local_pdfjs'),
-            ];
-        }
+        lib::require_file_registered_for_annotating($file->get_id());
 
-        if (!$file->delete()) {
-            return [
-                'success' => false,
-                'errorcode' => 'unable to delete file',
-                'message' => get_string('refreshpageforchanges', 'local_pdfjs'),
-            ];
-        }
+        lib::clear_draft_annotations($draftitemid, $file->get_id());
+
         return [
             'success' => true,
             'errorcode' => null,

@@ -24,46 +24,35 @@
 use local_pdfjs\local\lib;
 
 /**
- * Serves files for pluginfile.php
- * @param $course
- * @param $cm
- * @param $context
- * @param $filearea
- * @param $args
- * @param $forcedownload
- * @return bool
+ * Serves saved annotations for pluginfile.php.
+ *
+ * Only annotations that a page has shown to the current user in this session are served.
+ *
+ * @param stdClass $course
+ * @param stdClass|null $cm
+ * @param context $context
+ * @param string $filearea
+ * @param array $args
+ * @param bool $forcedownload
+ * @param array $options
+ * @return bool false if the file was not found
  */
-function local_pdfjs_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload): bool {
-    global $CFG;
-
-    if ($context->contextlevel != CONTEXT_MODULE) {
+function local_pdfjs_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []): bool {
+    if ($context->contextlevel != CONTEXT_MODULE || $filearea !== 'pdfannotations') {
         return false;
     }
 
+    require_login($course, false, $cm);
     require_capability('local/pdfjs:viewannotations', $context);
 
-    require_once($CFG->dirroot . '/lib/filelib.php');
-
-    if ($filearea !== 'pdfannotations') {
-        return false;
-    }
-
     $itemid = (int)array_shift($args);
-    $relativepath = implode('/', $args);
+    $filename = array_pop($args);
+    $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
 
-    $file = get_file_storage()->get_file($context->id, 'local_pdfjs', $filearea, $itemid, "/", $relativepath);
-    if (!$file || $file->is_directory()) {
+    $file = get_file_storage()->get_file($context->id, 'local_pdfjs', $filearea, $itemid, $filepath, $filename);
+    if (!$file || $file->is_directory() || !lib::file_registered_for_viewing($file->get_id())) {
         return false;
     }
 
-    if (
-        !lib::file_registered_for_annotating($file->get_source())
-        &&
-        !lib::file_registered_for_viewing($file->get_id())
-    ) {
-        throw new Exception('file not registered for viewing');
-    }
-
-    send_stored_file($file, 0);
-    return true;
+    send_stored_file($file, 0, 0, $forcedownload, $options);
 }
