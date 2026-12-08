@@ -157,12 +157,12 @@ export const init = async (formwrapperid, pdfitemid) => {
             return;
         }
 
-        const iframe = document.getElementById("pdfjsiframe_" + message.data.pdfitemid + "_" + message.data.fileid);
-
-        // The toolbar's buttons only change the draft, so mark the iframe's form as changed to warn before leaving it.
+        // The toolbar's buttons only change the draft, so mark the form, if there is one, as changed to warn before leaving it.
+        // The viewer isn't inside the form, so it has to be the one found from formwrapperid.
         if (message.data.message == 'clearannotations') {
+            const iframe = document.getElementById("pdfjsiframe_" + message.data.pdfitemid + "_" + message.data.fileid);
             controller.clearannotations(message.data.pdfitemid, message.data.fileid, iframe.dataset.fileurl)
-                .then(cleared => cleared && markFormAsDirty(iframe))
+                .then(cleared => cleared && formwrapper && markFormAsDirty(formwrapper))
                 .catch(Notification.exception);
         }
 
@@ -171,7 +171,9 @@ export const init = async (formwrapperid, pdfitemid) => {
                 .then(saved => {
                     if (saved) {
                         addToast(getString('annotationssaved', 'local_pdfjs'), {type: 'success'});
-                        markFormAsDirty(iframe);
+                        if (formwrapper) {
+                            markFormAsDirty(formwrapper);
+                        }
                     }
                     return saved;
                 })
